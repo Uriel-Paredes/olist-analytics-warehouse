@@ -1,0 +1,6 @@
+
+dbt-bigquery
+pandas
+google-cloud-bigquery
+pyarrow
+sqlfluff

@@ -1,0 +1,9 @@
+
+venv/
+*.csv
+*.json
+.env
+__pycache__/
+dbt_olist/target/
+dbt_olist/dbt_packages/
+dbt_olist/logs/
