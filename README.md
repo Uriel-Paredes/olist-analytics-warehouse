@@ -15,7 +15,7 @@ into a tested, business-ready star schema for executive reporting.
 - [x] Milestone 2: Raw Data Ingestion (Python -> BigQuery)
 - [x] Milestone 3: dbt Staging Layer
 - [x] Milestone 4: Intermediate Grain Alignment
-- [ ] Milestone 5: Dimensional Marts (Star Schema)
+- [x] Milestone 5: Dimensional Marts (Star Schema)
 - [ ] Milestone 6: Data Quality Tests & Lineage Docs
 - [ ] Milestone 7: CI Pipeline & BI Dashboard
 
@@ -36,3 +36,10 @@ In Olist, a single order can contain multiple line items and multiple payment me
 * **Grain Alignment & Fan-Out Prevention:** Pre-aggregates child tables to a strict 1-row-per-`order_id` grain in `int_order_items_enriched` and `int_orders_payments_pivoted` before joining into downstream fact tables.
 * **Payment Method Pivoting:** Pivots row-level payment transactions into order-level columns (`credit_card_amount`, `boleto_amount`, `voucher_amount`, `debit_card_amount`, `total_payment_value`, and `max_installments`) for clean order-level financial analysis.
 * **Ephemeral Materialization:** Configured as `ephemeral` in `dbt_project.yml` so intermediate transformations compile inline as CTEs inside downstream marts, keeping the BigQuery `analytics` schema uncluttered and reducing storage overhead.
+
+## Dimensional Marts Layer (`analytics.dim_*` & `analytics.fct_*`)
+Models the business domain as a multi-grain **Constellation / Star Schema** materialized as physical BigQuery tables for fast, fan-out-free BI reporting:
+* **Customer Identity Resolution (`dim_customers`):** Olist generates a unique `customer_id` per order rather than per person. Aggregates on `customer_unique_id` to accurately compute `lifetime_orders`, `lifetime_spend`, purchase timelines, and `is_repeat_customer` flags.
+* **Product Catalog (`dim_products`):** Provides a clean 1-row-per-`product_id` dimension with English category translations and physical dimensions.
+* **Multi-Grain Fact Tables (`fct_orders` & `fct_order_items`):** Separates order-level metrics (`order_id` grain, including payment breakdowns, delivery SLAs, and `is_late_delivery` flags) from line-item metrics (`order_item_pk` grain) so Looker Studio can slice revenue by product category without duplicating order-level totals.
+* **BigQuery Storage Optimization & Sandbox Design:** Partitions `fct_orders` by day on `purchased_at` and clusters by `order_status` and `customer_unique_id` to minimize query scan bytes. Materialized via `CREATE OR REPLACE TABLE` DDL to avoid BigQuery Sandbox DML (`MERGE`) billing restrictions while preserving full partition pruning.
