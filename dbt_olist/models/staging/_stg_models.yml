@@ -2,22 +2,25 @@ version: 2
 
 models:
   - name: stg_orders
+    description: "Cleaned Olist order headers with standardized timestamps and status fields."
     columns:
       - name: order_id
-        tests:
+        data_tests:
           - unique
           - not_null
 
   - name: stg_customers
+    description: "Cleaned customer records mapping order-level customer_id to customer_unique_id."
     columns:
       - name: customer_id
-        tests:
+        data_tests:
           - unique
           - not_null
 
   - name: stg_products
+    description: "Cleaned product catalog with English category translations and physical dimensions."
     columns:
       - name: product_id
-        tests:
+        data_tests:
           - unique
           - not_null
