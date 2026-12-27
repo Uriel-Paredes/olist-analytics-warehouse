@@ -16,7 +16,7 @@ into a tested, business-ready star schema for executive reporting.
 - [x] Milestone 3: dbt Staging Layer
 - [x] Milestone 4: Intermediate Grain Alignment
 - [x] Milestone 5: Dimensional Marts (Star Schema)
-- [ ] Milestone 6: Data Quality Tests & Lineage Docs
+- [x] Milestone 6: Data Quality Tests & Lineage Docs
 - [ ] Milestone 7: CI Pipeline & BI Dashboard
 
 ## Architecture & Ingestion Layer
@@ -42,4 +42,12 @@ Models the business domain as a multi-grain **Constellation / Star Schema** mate
 * **Customer Identity Resolution (`dim_customers`):** Olist generates a unique `customer_id` per order rather than per person. Aggregates on `customer_unique_id` to accurately compute `lifetime_orders`, `lifetime_spend`, purchase timelines, and `is_repeat_customer` flags.
 * **Product Catalog (`dim_products`):** Provides a clean 1-row-per-`product_id` dimension with English category translations and physical dimensions.
 * **Multi-Grain Fact Tables (`fct_orders` & `fct_order_items`):** Separates order-level metrics (`order_id` grain, including payment breakdowns, delivery SLAs, and `is_late_delivery` flags) from line-item metrics (`order_item_pk` grain) so Looker Studio can slice revenue by product category without duplicating order-level totals.
-* **BigQuery Storage Optimization & Sandbox Design:** Partitions `fct_orders` by day on `purchased_at` and clusters by `order_status` and `customer_unique_id` to minimize query scan bytes. Materialized via `CREATE OR REPLACE TABLE` DDL to avoid BigQuery Sandbox DML (`MERGE`) billing restrictions while preserving full partition pruning.
+* **BigQuery Storage Optimization & Sandbox Design:** Clusters `fct_orders` by `order_status` and `customer_unique_id` and materializes via `CREATE OR REPLACE TABLE` DDL to avoid BigQuery Sandbox DML (`MERGE`) billing restrictions. Date partitioning on `purchased_at` is intentionally omitted in Sandbox because BigQuery Sandbox enforces a 60-day default partition expiration that immediately purges historical 2016–2018 records.
+
+## Data Quality & Lineage
+Every layer is validated end-to-end with **20 automated dbt data tests** (`dbt build` passes with zero warnings or errors):
+* **Generic Schema Tests (`_stg_models.yml` & `_marts_models.yml`):** Enforces `unique` and `not_null` constraints on all staging and mart primary keys, `relationships` referential integrity checks between fact foreign keys (`customer_unique_id`, `product_id`) and dimension tables, and `accepted_values` validation on `order_status`.
+* **Custom Business Logic Tests (`tests/assert_positive_order_payment.sql`):** A singular SQL test verifying that `fct_orders.total_payment_value` never contains negative amounts.
+* **Automated Lineage Documentation:** Interactive model documentation and column-level metadata are generated via `dbt docs generate`.
+
+![dbt Lineage Graph](docs/dbt_lineage.png)

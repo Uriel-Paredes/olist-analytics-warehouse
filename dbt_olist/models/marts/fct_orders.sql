@@ -1,10 +1,6 @@
 {{
     config(
-        partition_by={
-            "field": "purchased_at",
-            "data_type": "timestamp",
-            "granularity": "day"
-        },
+        materialized='table',
         cluster_by=["order_status", "customer_unique_id"]
     )
 }}
