@@ -7,8 +7,8 @@ into a tested, business-ready star schema for executive reporting.
 * **Data Warehouse:** Google BigQuery
 * **Transformation & Testing:** dbt Core
 * **Ingestion:** Python (`pandas`, `google-cloud-bigquery`)
-* **CI/CD:** GitHub Actions
-* **BI Visualization:** Looker Studio
+* **CI/CD:** GitHub Actions (`sqlfluff`)
+* **BI Visualization:** Google Data Studio (Looker Studio)
 
 ## Project Roadmap
 - [x] Milestone 1: Cloud & Repository Setup
@@ -17,7 +17,7 @@ into a tested, business-ready star schema for executive reporting.
 - [x] Milestone 4: Intermediate Grain Alignment
 - [x] Milestone 5: Dimensional Marts (Star Schema)
 - [x] Milestone 6: Data Quality Tests & Lineage Docs
-- [ ] Milestone 7: CI Pipeline & BI Dashboard
+- [x] Milestone 7: CI Pipeline & BI Dashboard
 
 ## Architecture & Ingestion Layer
 Raw Kaggle CSV files (9 relational tables) are ingested into the `raw_olist` dataset in Google BigQuery via `ingestion/load_to_bigquery.py`:
@@ -41,13 +41,25 @@ In Olist, a single order can contain multiple line items and multiple payment me
 Models the business domain as a multi-grain **Constellation / Star Schema** materialized as physical BigQuery tables for fast, fan-out-free BI reporting:
 * **Customer Identity Resolution (`dim_customers`):** Olist generates a unique `customer_id` per order rather than per person. Aggregates on `customer_unique_id` to accurately compute `lifetime_orders`, `lifetime_spend`, purchase timelines, and `is_repeat_customer` flags.
 * **Product Catalog (`dim_products`):** Provides a clean 1-row-per-`product_id` dimension with English category translations and physical dimensions.
-* **Multi-Grain Fact Tables (`fct_orders` & `fct_order_items`):** Separates order-level metrics (`order_id` grain, including payment breakdowns, delivery SLAs, and `is_late_delivery` flags) from line-item metrics (`order_item_pk` grain) so Looker Studio can slice revenue by product category without duplicating order-level totals.
+* **Multi-Grain Fact Tables (`fct_orders` & `fct_order_items`):** Separates order-level metrics (`order_id` grain, including payment breakdowns, delivery SLAs, and `is_late_delivery` flags) from line-item metrics (`order_item_pk` grain) so BI tools can slice revenue by product category without duplicating order-level totals.
 * **BigQuery Storage Optimization & Sandbox Design:** Clusters `fct_orders` by `order_status` and `customer_unique_id` and materializes via `CREATE OR REPLACE TABLE` DDL to avoid BigQuery Sandbox DML (`MERGE`) billing restrictions. Date partitioning on `purchased_at` is intentionally omitted in Sandbox because BigQuery Sandbox enforces a 60-day default partition expiration that immediately purges historical 2016–2018 records.
 
-## Data Quality & Lineage
-Every layer is validated end-to-end with **20 automated dbt data tests** (`dbt build` passes with zero warnings or errors):
+## Data Quality, CI & Lineage
+Every layer is validated end-to-end with **20 automated dbt data tests** (`dbt build` passes with zero warnings or errors) and continuous SQL linting:
 * **Generic Schema Tests (`_stg_models.yml` & `_marts_models.yml`):** Enforces `unique` and `not_null` constraints on all staging and mart primary keys, `relationships` referential integrity checks between fact foreign keys (`customer_unique_id`, `product_id`) and dimension tables, and `accepted_values` validation on `order_status`.
 * **Custom Business Logic Tests (`tests/assert_positive_order_payment.sql`):** A singular SQL test verifying that `fct_orders.total_payment_value` never contains negative amounts.
+* **GitHub Actions CI (`.github/workflows/dbt_ci.yml`):** Automatically triggers `sqlfluff lint` with the BigQuery dialect on every Pull Request targeting `main`.
 * **Automated Lineage Documentation:** Interactive model documentation and column-level metadata are generated via `dbt docs generate`.
 
 ![dbt Lineage Graph](docs/dbt_lineage.png)
+
+## Executive BI Dashboard
+Connected directly to the BigQuery `analytics` marts layer to track executive KPIs, monthly order seasonality, geographic revenue concentration, top categories, and customer retention:
+
+![BI Dashboard](docs/bi_dashboard.png)
+
+## Key Business Findings
+* **Revenue & Seasonal Growth:** Processed **R$ 16.01M** (`R$ 16,008,872.12`) in Total GMV across **99,441 orders**, yielding an Average Order Value (AOV) of **R$ 160.99** with a major seasonal peak during Black Friday in **November 2017** (prior to the public dataset cutoff at the end of August 2018).
+* **Delivery SLA Performance:** Achieved a **92.13% on-time delivery rate**, with **7.87%** of orders delivered after their estimated delivery date.
+* **Geographic Concentration:** **São Paulo (SP)** dominates platform revenue (~R$ 6.0M), far outpacing **Rio de Janeiro (RJ)** and **Minas Gerais (MG)**.
+* **Category Leaders & Customer Retention:** **Health & Beauty**, **Watches & Gifts**, and **Bed, Bath & Table** generate the highest item revenue, while **96.9%** of customers are one-time buyers (**3.1%** repeat purchase rate)—highlighting a clear opportunity for post-purchase retention campaigns.
